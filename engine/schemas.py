@@ -25,6 +25,9 @@ class WorkerEvaluation(BaseModel):
 
 class SummaryMetrics(BaseModel):
     """Thống kê tổng hợp toàn bộ khung cảnh."""
+    detected_people: int = Field(0, description="Số khung person từ detector sau NMS")
+    detected_helmets: int = Field(0, description="Số khung helmet từ detector sau NMS")
+    inferred_workers: int = Field(0, description="Số người nội suy từ áo phản quang")
     total_workers: int = Field(0, description="Tổng số người phát hiện/nội suy")
     valid_evaluated: int = Field(0, description="Số người đủ dữ kiện để đánh giá")
     helmet_ok: int = Field(0, description="Số người đội mũ bảo hộ hợp lệ")
@@ -48,12 +51,22 @@ class ModelBenchmarkResult(BaseModel):
     """Kết quả chi tiết cho một mô hình trong bài kiểm tra so sánh."""
     model_key: str = Field(..., description="Mã mô hình (yolov8n, yolov8s, yolov5)")
     model_title: str = Field(..., description="Tên hiển thị của mô hình")
+    checkpoint: str
     inference_time_ms: float = Field(..., description="Thời gian suy luận (ms)")
     summary: SummaryMetrics
     evaluations: List[WorkerEvaluation]
     image_base64: str
 
 
+class ComparisonSettings(BaseModel):
+    imgsz: int
+    conf_ppe: float
+    conf_person: float
+    iou_threshold: float
+
+
 class ComparisonResponse(BaseModel):
     """Phản hồi so sánh đa mô hình (YOLOv8n vs YOLOv8s vs YOLOv5)."""
     results: Dict[str, ModelBenchmarkResult]
+    errors: Dict[str, str]
+    settings: ComparisonSettings

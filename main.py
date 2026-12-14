@@ -3,7 +3,7 @@ import io
 import time
 import base64
 import logging
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Literal, Optional
 from contextlib import asynccontextmanager
 
 import cv2
@@ -21,6 +21,7 @@ from engine.schemas import (
     AnalysisResponse,
     ModelBenchmarkResult,
     ComparisonResponse,
+    ComparisonSettings,
 )
 from engine.rule_engine import SafetyRuleEngine, CLASS_NAMES
 from engine.yolov5_wrapper import YOLOv5Wrapper
@@ -32,7 +33,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("safety-helmet-service")
 
-STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(PROJECT_DIR, "static")
 
 # Cấu hình 3 kiến trúc mô hình (YOLOv8n, YOLOv8s, YOLOv5) theo 3 thư mục riêng biệt
 AVAILABLE_MODELS = {
@@ -71,22 +73,26 @@ AVAILABLE_MODELS = {
 
 # Cache mô hình đã nạp vào bộ nhớ RAM
 LOADED_MODELS: Dict[str, YOLO] = {}
+MODEL_CHECKPOINTS: Dict[str, str] = {}
 rule_engine = SafetyRuleEngine()
 
 
-def get_yolo_model(model_key: str = "yolov8s") -> Tuple[YOLO, str]:
+def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> Tuple[YOLO, str]:
     """Lấy mô hình YOLO từ cache RAM hoặc nạp mới từ các thư mục weights tương ứng."""
     key = model_key.lower().strip()
     if key not in AVAILABLE_MODELS:
         key = "yolov8s"
 
-    if key in LOADED_MODELS:
-        return LOADED_MODELS[key], key
+    cached_model = LOADED_MODELS.get(key)
+    if cached_model is not None:
+        if not require_ppe or (key in MODEL_CHECKPOINTS and has_ppe_classes(cached_model)):
+            return cached_model, key
 
     cfg = AVAILABLE_MODELS[key]
 
     # Quét qua danh sách các file ứng viên trong thư mục weights/<model_key>/
-    for candidate_path in cfg.get("paths", []):
+    for relative_path in cfg["paths"]:
+        candidate_path = os.path.join(PROJECT_DIR, relative_path)
         if os.path.exists(candidate_path):
             logger.info(f"Loading model '{key}' from disk: {candidate_path}")
             try:
@@ -98,17 +104,28 @@ def get_yolo_model(model_key: str = "yolov8s") -> Tuple[YOLO, str]:
                         m = YOLOv5Wrapper(candidate_path)
                 else:
                     m = YOLO(candidate_path)
+                if require_ppe and not has_ppe_classes(m):
+                    logger.warning("Skipping non-PPE checkpoint for '%s': %s", key, candidate_path)
+                    continue
                 LOADED_MODELS[key] = m
+                MODEL_CHECKPOINTS[key] = relative_path.replace(os.sep, "/")
                 logger.info(f"Loaded '{key}' successfully from {candidate_path}")
                 return m, key
             except Exception as e:
                 logger.error(f"Error loading {candidate_path}: {e}")
+
+    if require_ppe:
+        raise RuntimeError(f"No usable PPE checkpoint for {key}.")
 
     # Fallback nếu chưa có file đặt trong thư mục
     logger.info(f"No custom local file found for '{key}'. Loading via fallback: {cfg['fallback']}")
     m = YOLO(cfg["fallback"])
     LOADED_MODELS[key] = m
     return m, key
+
+
+def has_ppe_classes(model: YOLO) -> bool:
+    return {name.lower() for name in model.names.values()} == set(CLASS_NAMES.values())
 
 
 @asynccontextmanager
@@ -299,7 +316,8 @@ def run_pipeline(
     yolo_model: YOLO,
     conf_ppe: float,
     conf_person: float,
-    iou_thresh: float
+    iou_thresh: float,
+    imgsz: Optional[int] = None,
 ) -> Tuple[SummaryMetrics, List[WorkerEvaluation], str, float]:
     """Chạy toàn bộ pipeline từ YOLO inference -> Rule Engine -> Visualization."""
     img_h, img_w = image.shape[:2]
@@ -307,7 +325,8 @@ def run_pipeline(
 
     # Đo thời gian suy luận AI
     start_t = time.perf_counter()
-    results = yolo_model.predict(source=image, conf=min_conf, iou=iou_thresh, verbose=False)
+    size_options = {"imgsz": imgsz} if imgsz is not None else {}
+    results = yolo_model.predict(source=image, conf=min_conf, iou=iou_thresh, verbose=False, **size_options)
     inference_time_ms = round((time.perf_counter() - start_t) * 1000, 1)
 
     raw_detections: List[DetectedObject] = []
@@ -402,9 +421,10 @@ async def compare_models(
     file: UploadFile = File(..., description="Image to benchmark (.jpg, .jpeg, .png, .webp)"),
     conf_ppe: float = Form(0.25, ge=0.01, le=1.0),
     conf_person: float = Form(0.35, ge=0.01, le=1.0),
-    iou_threshold: float = Form(0.45, ge=0.01, le=1.0)
+    iou_threshold: float = Form(0.45, ge=0.01, le=1.0),
+    imgsz: Literal["640", "800", "960"] = Form("800")
 ):
-    """Chạy đồng thời cả 3 kiến trúc mô hình (YOLOv8n, YOLOv8s, YOLOv5) trên cùng 1 ảnh để so sánh."""
+    """So sánh ba checkpoint PPE trên cùng ảnh và cấu hình suy luận."""
     allowed_content_types = ["image/jpeg", "image/png", "image/webp", "image/bmp"]
     if file.content_type not in allowed_content_types and not any(file.filename.lower().endswith(ext) for ext in [".jpg", ".jpeg", ".png", ".webp", ".bmp"]):
         raise HTTPException(
@@ -422,33 +442,43 @@ async def compare_models(
         logger.error(f"Error reading image file: {e}")
         raise HTTPException(status_code=400, detail=f"Cannot process uploaded image: {str(e)}")
 
+    image_size = int(imgsz)
     benchmark_results: Dict[str, ModelBenchmarkResult] = {}
+    errors: Dict[str, str] = {}
     target_models = ["yolov8n", "yolov8s", "yolov5"]
 
     for m_key in target_models:
         try:
-            m_obj, resolved_key = get_yolo_model(m_key)
+            m_obj, _ = get_yolo_model(m_key, require_ppe=True)
+        except Exception:
+            logger.exception("Unable to load PPE checkpoint for %s", m_key)
+            errors[m_key] = "PPE checkpoint unavailable."
+            continue
+
+        try:
             summary, evaluations, b64_str, latency = run_pipeline(
-                image, m_obj, conf_ppe, conf_person, iou_threshold
+                image, m_obj, conf_ppe, conf_person, iou_threshold, imgsz=image_size
             )
-            title = AVAILABLE_MODELS.get(m_key, {}).get("title", m_key.upper())
             benchmark_results[m_key] = ModelBenchmarkResult(
                 model_key=m_key,
-                model_title=title,
+                model_title=AVAILABLE_MODELS[m_key]["title"],
+                checkpoint=MODEL_CHECKPOINTS[m_key],
                 inference_time_ms=latency,
                 summary=summary,
                 evaluations=evaluations,
                 image_base64=b64_str
             )
-        except Exception as e:
-            logger.error(f"Error benchmarking model {m_key}: {e}")
-            # Fallback nếu 1 model gặp trục trặc
-            continue
+        except Exception:
+            logger.exception("Error benchmarking model %s", m_key)
+            errors[m_key] = "Inference failed for this checkpoint."
 
-    if not benchmark_results:
-        raise HTTPException(status_code=500, detail="Failed to run comparison on models.")
-
-    return ComparisonResponse(results=benchmark_results)
+    return ComparisonResponse(
+        results=benchmark_results,
+        errors=errors,
+        settings=ComparisonSettings(
+            imgsz=image_size, conf_ppe=conf_ppe, conf_person=conf_person, iou_threshold=iou_threshold
+        )
+    )
 
 
 if __name__ == "__main__":

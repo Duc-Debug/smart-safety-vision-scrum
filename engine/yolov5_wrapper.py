@@ -35,7 +35,7 @@ class YOLOv5Wrapper:
             self.names = raw_names
         logger.info(f"Nạp YOLOv5 thành công! Danh sách lớp: {self.names}")
 
-    def predict(self, source, conf: float = 0.25, iou: float = 0.45, verbose: bool = False):
+    def predict(self, source, conf: float = 0.25, iou: float = 0.45, verbose: bool = False, imgsz: int = 640):
         """Thực hiện suy luận và trả về danh sách đối tượng giống Ultralytics Results."""
         self.model.conf = conf
         self.model.iou = iou
@@ -46,7 +46,7 @@ class YOLOv5Wrapper:
         else:
             rgb_img = source
 
-        preds = self.model(rgb_img)
+        preds = self.model(rgb_img, size=imgsz)
         xyxy_tensor = preds.xyxy[0].cpu().numpy()
 
         boxes = []

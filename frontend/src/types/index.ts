@@ -18,6 +18,9 @@ export interface WorkerEvaluation {
 }
 
 export interface SummaryMetrics {
+  detected_people: number;
+  detected_helmets: number;
+  inferred_workers: number;
   total_workers: number;
   valid_evaluated: number;
   helmet_ok: number;
@@ -39,6 +42,7 @@ export interface AnalysisResponse {
 export interface ModelBenchmarkResult {
   model_key: string;
   model_title: string;
+  checkpoint: string;
   inference_time_ms: number;
   summary: SummaryMetrics;
   evaluations: WorkerEvaluation[];
@@ -46,7 +50,14 @@ export interface ModelBenchmarkResult {
 }
 
 export interface ComparisonResponse {
-  results: Record<string, ModelBenchmarkResult>;
+  results: Partial<Record<ModelType, ModelBenchmarkResult>>;
+  errors: Partial<Record<ModelType, string>>;
+  settings: {
+    imgsz: number;
+    conf_ppe: number;
+    conf_person: number;
+    iou_threshold: number;
+  };
 }
 
 export type ModelType = 'yolov8s' | 'yolov8n' | 'yolov5';

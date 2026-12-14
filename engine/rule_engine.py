@@ -362,6 +362,9 @@ class SafetyRuleEngine:
         is_scene_dangerous = danger_no_helmet > 0
 
         summary = SummaryMetrics(
+            detected_people=len(persons),
+            detected_helmets=len(helmets),
+            inferred_workers=total_workers - len(persons),
             total_workers=total_workers,
             valid_evaluated=valid_evaluated,
             helmet_ok=helmet_ok,

@@ -78,15 +78,15 @@
                 <div>
                     <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
                         <i class="fa-solid fa-microchip text-teal-600"></i>
-                        Side-by-Side Model Benchmark Studio
+                        Compare PPE models
                     </h2>
                     <p class="text-xs text-slate-500 mt-0.5">
-                        Upload a single construction-site image to execute <strong>YOLOv8n (Nano)</strong>, <strong>YOLOv8s (Fine-Tuned)</strong>, and <strong>YOLOv5 (Classic)</strong> simultaneously under identical Rule Engine conditions.
+                        Run YOLOv8n, YOLOv8s, and YOLOv5 on the same image and settings.
                     </p>
                 </div>
                 <div class="flex items-center gap-2 text-xs font-mono bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-slate-600">
                     <span class="w-2 h-2 rounded-full bg-teal-500"></span>
-                    <span>Fixed Benchmark: PPE=0.25 | Person=0.35 | IoU=0.45</span>
+                    <span>PPE confidence 0.25 · NMS IoU 0.45</span>
                 </div>
             </div>
 
@@ -112,171 +112,58 @@
                     </div>
                 </div>
 
-                <!-- Run Benchmark Action Button -->
-                <div class="md:col-span-4 flex flex-col gap-2">
-                    <button id="compare-btn" disabled class="w-full py-4 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition flex flex-col items-center justify-center gap-1.5">
+                <div class="md:col-span-4 grid grid-cols-2 gap-3">
+                    <label class="text-xs font-semibold text-slate-700">
+                        Inference size
+                        <select id="image-size" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm">
+                            <option value="640">640 px</option>
+                            <option value="800" selected>800 px</option>
+                            <option value="960">960 px</option>
+                        </select>
+                    </label>
+                    <label class="text-xs font-semibold text-slate-700">
+                        Person confidence
+                        <select id="person-confidence" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm">
+                            <option value="0.15">0.15</option>
+                            <option value="0.20">0.20</option>
+                            <option value="0.25">0.25</option>
+                            <option value="0.30">0.30</option>
+                            <option value="0.35" selected>0.35</option>
+                        </select>
+                    </label>
+                    <button id="compare-btn" disabled class="col-span-2 w-full py-4 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition flex flex-col items-center justify-center gap-1.5">
                         <div class="flex items-center gap-2">
                             <span id="btn-spinner" class="hidden">
                                 <i class="fa-solid fa-circle-notch fa-spin text-base"></i>
                             </span>
                             <i id="btn-icon" class="fa-solid fa-bolt text-amber-300 text-base"></i>
-                            <span id="btn-text" class="text-sm">Run 3-Model Benchmark</span>
+                            <span id="btn-text" class="text-sm">Compare models</span>
                         </div>
-                        <span class="text-[10px] font-normal text-teal-100">Executes v8n vs v8s vs v5 in parallel</span>
                     </button>
-                    <p class="text-[11px] text-slate-400 text-center">Measures exact latency, detection recall, and compliance score</p>
+                    <p id="compare-error" role="alert" class="col-span-2 hidden text-sm text-rose-700"></p>
                 </div>
             </div>
         </div>
 
-        <!-- Benchmark Matrix Section (Visible after benchmark) -->
         <div id="benchmark-results-container" class="hidden flex flex-col gap-6">
-
-            <!-- 1. Quantitative Comparison Table -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-table-list text-teal-600"></i>
-                        Quantitative Performance Matrix
-                    </h3>
-                    <span class="text-xs text-slate-500 font-mono">Test Platform: Real-Time Host GPU/CPU</span>
-                </div>
-
-                <div class="overflow-x-auto custom-scrollbar">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead>
-                            <tr class="bg-slate-50 border-y border-slate-200 text-slate-600 uppercase tracking-wider">
-                                <th class="py-3 px-4 font-semibold">Evaluation Metric</th>
-                                <th class="py-3 px-4 font-bold text-blue-700 bg-blue-50/50 border-x border-slate-200">
-                                    <div class="flex items-center justify-between">
-                                        <span>YOLOv8n (Nano)</span>
-                                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-200 text-blue-800">Ultra-Fast</span>
-                                    </div>
-                                </th>
-                                <th class="py-3 px-4 font-bold text-emerald-800 bg-emerald-50/60 border-r border-slate-200">
-                                    <div class="flex items-center justify-between">
-                                        <span>YOLOv8s (Small)</span>
-                                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900">Fine-Tuned ⭐</span>
-                                    </div>
-                                </th>
-                                <th class="py-3 px-4 font-bold text-slate-700 bg-slate-100/50">
-                                    <div class="flex items-center justify-between">
-                                        <span>YOLOv5 (Classic)</span>
-                                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">Baseline</span>
-                                    </div>
-                                </th>
+            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-900">Results for this image</h3>
+                <p id="result-settings" class="mt-1 text-xs text-slate-500"></p>
+                <div class="mt-4 overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-700">
+                            <tr>
+                                <th scope="col" class="p-3">Metric</th>
+                                <th scope="col" class="p-3">YOLOv8n</th>
+                                <th scope="col" class="p-3">YOLOv8s</th>
+                                <th scope="col" class="p-3">YOLOv5</th>
                             </tr>
                         </thead>
-                        <tbody id="matrix-table-body" class="divide-y divide-slate-100 font-medium">
-                            <!-- Populated via JS -->
-                        </tbody>
+                        <tbody id="matrix-table-body" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
-            </div>
-
-            <!-- 2. Side-by-Side Visual Inspection (3 Columns) -->
-            <div>
-                <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-images text-teal-600"></i>
-                        Visual Bounding Box & Reasoning Comparison
-                    </h3>
-                    <span class="text-xs text-slate-400">Inspect bounding box coverage and reasoning accuracy</span>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                    
-                    <!-- Card 1: YOLOv8n -->
-                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col">
-                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                            <div>
-                                <span class="text-xs font-bold text-blue-700">YOLOv8n (Nano)</span>
-                                <span class="block text-[10px] text-slate-400">Lightweight Architecture</span>
-                            </div>
-                            <span id="badge-latency-v8n" class="text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded">
-                                -- ms
-                            </span>
-                        </div>
-                        <div class="relative bg-slate-900/5 rounded-lg border border-slate-200 min-h-[260px] flex items-center justify-center overflow-hidden mb-3">
-                            <img id="img-v8n" src="" alt="YOLOv8n Result" class="w-full h-auto max-h-[320px] object-contain">
-                        </div>
-                        <div id="stats-v8n" class="text-xs space-y-1 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <!-- Dynamic stats -->
-                        </div>
-                    </div>
-
-                    <!-- Card 2: YOLOv8s (Fine-Tuned) -->
-                    <div class="bg-white rounded-xl shadow-sm border-2 border-emerald-500 p-4 flex flex-col relative">
-                        <div class="absolute -top-3 right-4 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow">
-                            Recommended Model
-                        </div>
-                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                            <div>
-                                <span class="text-xs font-bold text-emerald-800">YOLOv8s (Small)</span>
-                                <span class="block text-[10px] text-slate-400">Trained on Custom PPE Weights</span>
-                            </div>
-                            <span id="badge-latency-v8s" class="text-xs font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
-                                -- ms
-                            </span>
-                        </div>
-                        <div class="relative bg-slate-900/5 rounded-lg border border-slate-200 min-h-[260px] flex items-center justify-center overflow-hidden mb-3">
-                            <img id="img-v8s" src="" alt="YOLOv8s Result" class="w-full h-auto max-h-[320px] object-contain">
-                        </div>
-                        <div id="stats-v8s" class="text-xs space-y-1 bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-200">
-                            <!-- Dynamic stats -->
-                        </div>
-                    </div>
-
-                    <!-- Card 3: YOLOv5 -->
-                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col">
-                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                            <div>
-                                <span class="text-xs font-bold text-slate-800">YOLOv5 (Classic)</span>
-                                <span class="block text-[10px] text-slate-400">Standard Baseline</span>
-                            </div>
-                            <span id="badge-latency-v5" class="text-xs font-mono font-bold bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded">
-                                -- ms
-                            </span>
-                        </div>
-                        <div class="relative bg-slate-900/5 rounded-lg border border-slate-200 min-h-[260px] flex items-center justify-center overflow-hidden mb-3">
-                            <img id="img-v5" src="" alt="YOLOv5 Result" class="w-full h-auto max-h-[320px] object-contain">
-                        </div>
-                        <div id="stats-v5" class="text-xs space-y-1 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <!-- Dynamic stats -->
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- 3. Engineering Recommendations & Trade-offs -->
-            <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-5 shadow-sm">
-                <h4 class="text-sm font-bold flex items-center gap-2 mb-3 text-teal-400">
-                    <i class="fa-solid fa-lightbulb"></i>
-                    Engineering Deployment Analysis & Practical Takeaways
-                </h4>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300 leading-relaxed">
-                    <div class="bg-slate-800/80 p-3.5 rounded-lg border border-slate-700">
-                        <h5 class="font-bold text-blue-400 mb-1 flex items-center gap-1.5">
-                            <i class="fa-solid fa-gauge-high"></i> YOLOv8n (Edge Camera)
-                        </h5>
-                        <p>Best for resource-constrained embedded systems (NVIDIA Jetson Nano, Raspberry Pi 5). Offers highest frame rate but may miss tiny helmets at long camera distances.</p>
-                    </div>
-                    <div class="bg-slate-800/80 p-3.5 rounded-lg border border-emerald-500/80">
-                        <h5 class="font-bold text-emerald-400 mb-1 flex items-center gap-1.5">
-                            <i class="fa-solid fa-star"></i> YOLOv8s (Server AI - Best)
-                        </h5>
-                        <p>Optimal trade-off for on-site centralized servers or cloud GPU inference. Demonstrates the highest recall on small objects (helmets, goggles) and tight crowds.</p>
-                    </div>
-                    <div class="bg-slate-800/80 p-3.5 rounded-lg border border-slate-700">
-                        <h5 class="font-bold text-slate-400 mb-1 flex items-center gap-1.5">
-                            <i class="fa-solid fa-clock-rotate-left"></i> YOLOv5 (Classic Baseline)
-                        </h5>
-                        <p>Extremely mature and proven in legacy industrial deployments. Serves as a reliable baseline, though YOLOv8 exhibits superior feature pyramid aggregation on PPE.</p>
-                    </div>
-                </div>
-            </div>
-
+            </section>
+            <div id="model-cards" class="grid gap-5 lg:grid-cols-3"></div>
         </div>
 
     </main>
@@ -286,226 +173,160 @@
         Safety Vision AI © 2026 | Multi-Model Benchmark & Comparative Reasoning
     </footer>
 
-    <!-- JavaScript Benchmark Logic -->
     <script>
         const dropZone = document.getElementById('drop-zone');
         const imageInput = document.getElementById('image-input');
         const uploadPrompt = document.getElementById('upload-prompt');
         const previewWrapper = document.getElementById('preview-wrapper');
         const previewImg = document.getElementById('preview-img');
-        const removeImgBtn = document.getElementById('remove-img-btn');
-
         const compareBtn = document.getElementById('compare-btn');
-        const btnSpinner = document.getElementById('btn-spinner');
-        const btnIcon = document.getElementById('btn-icon');
-        const btnText = document.getElementById('btn-text');
-
+        const imageSize = document.getElementById('image-size');
+        const personConfidence = document.getElementById('person-confidence');
+        const errorMessage = document.getElementById('compare-error');
         const resultsContainer = document.getElementById('benchmark-results-container');
-        const matrixTableBody = document.getElementById('matrix-table-body');
+        const tableBody = document.getElementById('matrix-table-body');
+        const cards = document.getElementById('model-cards');
+
+        const models = [['yolov8n', 'YOLOv8n'], ['yolov8s', 'YOLOv8s'], ['yolov5', 'YOLOv5']];
+        const metrics = [
+            ['Inference time', (result) => result.inference_time_ms + ' ms'],
+            ['Person detections', ({ summary }) => summary.detected_people],
+            ['Helmet detections', ({ summary }) => summary.detected_helmets],
+            ['Workers inferred from vests', ({ summary }) => summary.inferred_workers],
+            ['Workers with enough evidence', ({ summary }) => summary.valid_evaluated],
+            ['Workers with a matched helmet', ({ summary }) => summary.helmet_ok],
+            ['Workers flagged for no helmet', ({ summary }) => summary.danger_no_helmet],
+            ['Workers with insufficient evidence', ({ summary }) => summary.insufficient_evidence],
+            ['Helmet compliance among evaluated workers', ({ summary }) =>
+                summary.valid_evaluated > 0 ? summary.helmet_compliance_rate.toFixed(1) + '%' : 'Insufficient evidence'],
+        ];
 
         let selectedFile = null;
+        let previewUrl = null;
+        let running = false;
 
-        // Image Selection & Drag-and-Drop
-        dropZone.addEventListener('click', () => {
-            if (!selectedFile) imageInput.click();
-        });
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.toggle('hidden', !message);
+        }
 
-        imageInput.addEventListener('change', (e) => {
-            if (e.target.files && e.target.files[0]) {
-                handleFileSelect(e.target.files[0]);
-            }
-        });
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            dropZone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.add('dragover');
-            });
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            dropZone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.remove('dragover');
-            });
-        });
-
-        dropZone.addEventListener('drop', (e) => {
-            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                handleFileSelect(e.dataTransfer.files[0]);
-            }
-        });
-
-        function handleFileSelect(file) {
-            if (!file.type.startsWith('image/')) {
-                alert('Please select a valid image file (.jpg, .png, .webp).');
+        function selectFile(file) {
+            if (running) return;
+            if (file && !file.type.startsWith('image/')) {
+                showError('Please select a JPG, PNG, or WEBP image.');
                 return;
             }
             selectedFile = file;
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                previewImg.src = e.target.result;
-                uploadPrompt.classList.add('hidden');
-                previewWrapper.classList.remove('hidden');
-                compareBtn.disabled = false;
-            };
-            reader.readAsDataURL(file);
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = file ? URL.createObjectURL(file) : null;
+            if (previewUrl) previewImg.src = previewUrl;
+            else previewImg.removeAttribute('src');
+            uploadPrompt.classList.toggle('hidden', Boolean(file));
+            previewWrapper.classList.toggle('hidden', !file);
+            compareBtn.disabled = !file;
+            resultsContainer.classList.add('hidden');
+            showError('');
         }
 
-        removeImgBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            resetFileInput();
+        dropZone.addEventListener('click', (event) => {
+            if (event.target !== imageInput && !selectedFile && !running) imageInput.click();
+        });
+        imageInput.addEventListener('change', () => {
+            if (imageInput.files[0]) selectFile(imageInput.files[0]);
+        });
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((eventName) => {
+            dropZone.addEventListener(eventName, (event) => {
+                event.preventDefault();
+                dropZone.classList.toggle('dragover', eventName === 'dragenter' || eventName === 'dragover');
+                if (eventName === 'drop' && event.dataTransfer.files[0]) selectFile(event.dataTransfer.files[0]);
+            });
+        });
+        document.getElementById('remove-img-btn').addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (running) return;
+            imageInput.value = '';
+            selectFile(null);
         });
 
-        function resetFileInput() {
-            selectedFile = null;
-            imageInput.value = '';
-            previewImg.src = '';
-            uploadPrompt.classList.remove('hidden');
-            previewWrapper.classList.add('hidden');
-            compareBtn.disabled = true;
-            resultsContainer.classList.add('hidden');
+        function setRunning(value) {
+            running = value;
+            compareBtn.disabled = value || !selectedFile;
+            imageSize.disabled = value;
+            personConfidence.disabled = value;
+            document.getElementById('btn-spinner').classList.toggle('hidden', !value);
+            document.getElementById('btn-icon').classList.toggle('hidden', value);
+            document.getElementById('btn-text').textContent = value ? 'Running models…' : 'Compare models';
         }
 
-        // Run Benchmark Comparison
         compareBtn.addEventListener('click', async () => {
-            if (!selectedFile) return;
+            if (!selectedFile || running) return;
+            setRunning(true);
+            resultsContainer.classList.add('hidden');
+            showError('');
 
-            compareBtn.disabled = true;
-            btnSpinner.classList.remove('hidden');
-            btnIcon.classList.add('hidden');
-            btnText.textContent = 'Running 3-Model Benchmark...';
-
-            const formData = new FormData();
-            formData.append('file', selectedFile);
-            formData.append('conf_ppe', '0.25');
-            formData.append('conf_person', '0.35');
-            formData.append('iou_threshold', '0.45');
+            const form = new FormData();
+            form.append('file', selectedFile);
+            form.append('imgsz', imageSize.value);
+            form.append('conf_person', personConfidence.value);
+            form.append('conf_ppe', '0.25');
+            form.append('iou_threshold', '0.45');
 
             try {
-                const response = await fetch('/api/compare', {
-                    method: 'POST',
-                    body: formData
-                });
-
-                if (!response.ok) {
-                    const err = await response.json();
-                    throw new Error(err.detail || 'Benchmark execution failed.');
-                }
-
+                const response = await fetch('/api/compare', { method: 'POST', body: form });
                 const data = await response.json();
-                renderBenchmarkResults(data.results);
-            } catch (err) {
-                console.error(err);
-                alert('Error: ' + err.message);
+                if (!response.ok) {
+                    throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not run the comparison.');
+                }
+                renderResults(data);
+            } catch (error) {
+                showError(error.message || 'Could not run the comparison.');
             } finally {
-                compareBtn.disabled = false;
-                btnSpinner.classList.add('hidden');
-                btnIcon.classList.remove('hidden');
-                btnText.textContent = 'Run 3-Model Benchmark';
+                setRunning(false);
             }
         });
 
-        function renderBenchmarkResults(results) {
-            resultsContainer.classList.remove('hidden');
+        function textElement(tag, content, className) {
+            const element = document.createElement(tag);
+            element.textContent = content;
+            element.className = className;
+            return element;
+        }
 
-            const v8n = results['yolov8n'];
-            const v8s = results['yolov8s'];
-            const v5 = results['yolov5'];
-
-            if (!v8n || !v8s || !v5) {
-                alert('Incomplete benchmark response from server.');
-                return;
+        function renderResults({ results, errors, settings }) {
+            document.getElementById('result-settings').textContent =
+                settings.imgsz + ' px · Person ' + settings.conf_person.toFixed(2)
+                + ' · PPE ' + settings.conf_ppe.toFixed(2) + ' · NMS IoU ' + settings.iou_threshold.toFixed(2);
+            tableBody.replaceChildren();
+            for (const [label, value] of metrics) {
+                const row = document.createElement('tr');
+                const heading = textElement('th', label, 'p-3 font-medium text-slate-700');
+                heading.scope = 'row';
+                row.append(heading);
+                for (const [key] of models) {
+                    row.append(textElement('td', results[key] ? value(results[key]) : '—', 'p-3 tabular-nums'));
+                }
+                tableBody.append(row);
             }
 
-            // 1. Matrix Table Rows
-            const metrics = [
-                {
-                    label: 'Inference Latency (ms)',
-                    v8n: `<span class="text-blue-600 font-bold">${v8n.inference_time_ms} ms</span> <span class="text-[9px] bg-blue-100 text-blue-700 px-1 py-0.5 rounded">Fastest ⚡</span>`,
-                    v8s: `<span class="text-emerald-700 font-bold">${v8s.inference_time_ms} ms</span>`,
-                    v5: `<span class="text-slate-700 font-bold">${v5.inference_time_ms} ms</span>`
-                },
-                {
-                    label: 'Total Workers Detected',
-                    v8n: `${v8n.summary.total_workers} persons`,
-                    v8s: `<strong class="text-emerald-700 font-black">${v8s.summary.total_workers} persons</strong>`,
-                    v5: `${v5.summary.total_workers} persons`
-                },
-                {
-                    label: 'Helmet Compliance Rate (%)',
-                    v8n: `${v8n.summary.helmet_compliance_rate.toFixed(1)}%`,
-                    v8s: `<strong class="text-emerald-700">${v8s.summary.helmet_compliance_rate.toFixed(1)}%</strong>`,
-                    v5: `${v5.summary.helmet_compliance_rate.toFixed(1)}%`
-                },
-                {
-                    label: 'Violation / Danger Rate (%)',
-                    v8n: `${v8n.summary.danger_rate.toFixed(1)}%`,
-                    v8s: `${v8s.summary.danger_rate.toFixed(1)}%`,
-                    v5: `${v5.summary.danger_rate.toFixed(1)}%`
-                },
-                {
-                    label: 'High-Risk Violations Count',
-                    v8n: v8n.summary.danger_no_helmet > 0 ? `<span class="text-rose-600 font-bold">${v8n.summary.danger_no_helmet}</span>` : '0',
-                    v8s: v8s.summary.danger_no_helmet > 0 ? `<span class="text-rose-600 font-bold">${v8s.summary.danger_no_helmet}</span>` : '0',
-                    v5: v5.summary.danger_no_helmet > 0 ? `<span class="text-rose-600 font-bold">${v5.summary.danger_no_helmet}</span>` : '0'
-                },
-                {
-                    label: 'Uncertain / Clipped Cases',
-                    v8n: `${v8n.summary.insufficient_evidence}`,
-                    v8s: `${v8s.summary.insufficient_evidence}`,
-                    v5: `${v5.summary.insufficient_evidence}`
-                },
-                {
-                    label: 'Overall Site Risk Verdict',
-                    v8n: v8n.summary.is_scene_dangerous ? '<span class="text-rose-600 font-bold">⚠️ DANGER</span>' : '<span class="text-emerald-600 font-bold">✅ SAFE</span>',
-                    v8s: v8s.summary.is_scene_dangerous ? '<span class="text-rose-600 font-bold">⚠️ DANGER</span>' : '<span class="text-emerald-600 font-bold">✅ SAFE</span>',
-                    v5: v5.summary.is_scene_dangerous ? '<span class="text-rose-600 font-bold">⚠️ DANGER</span>' : '<span class="text-emerald-600 font-bold">✅ SAFE</span>'
+            cards.replaceChildren();
+            for (const [key, label] of models) {
+                const card = document.createElement('section');
+                card.className = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm';
+                card.append(textElement('h3', label, 'text-sm font-bold text-slate-900'));
+                const result = results[key];
+                if (result) {
+                    card.append(textElement('p', result.checkpoint, 'mt-1 break-all font-mono text-xs text-slate-600'));
+                    const image = document.createElement('img');
+                    image.src = result.image_base64;
+                    image.alt = label + ' detections and worker assessments';
+                    image.className = 'mt-3 max-h-80 w-full rounded-lg border border-slate-200 object-contain';
+                    card.append(image);
+                } else {
+                    card.append(textElement('p', errors[key] || 'Result unavailable.', 'mt-2 text-sm text-rose-700'));
                 }
-            ];
-
-            let tableHtml = '';
-            metrics.forEach(m => {
-                tableHtml += `
-                    <tr class="hover:bg-slate-50/80 transition">
-                        <td class="py-2.5 px-4 text-slate-800 font-medium">${m.label}</td>
-                        <td class="py-2.5 px-4 font-mono bg-blue-50/30 border-x border-slate-100">${m.v8n}</td>
-                        <td class="py-2.5 px-4 font-mono bg-emerald-50/30 border-r border-slate-100">${m.v8s}</td>
-                        <td class="py-2.5 px-4 font-mono bg-slate-50/30">${m.v5}</td>
-                    </tr>
-                `;
-            });
-            matrixTableBody.innerHTML = tableHtml;
-
-            // 2. Images and Cards
-            document.getElementById('badge-latency-v8n').textContent = `${v8n.inference_time_ms} ms`;
-            document.getElementById('img-v8n').src = v8n.image_base64;
-            document.getElementById('stats-v8n').innerHTML = `
-                <div class="flex justify-between"><span>Workers:</span><strong>${v8n.summary.total_workers}</strong></div>
-                <div class="flex justify-between"><span>Compliance:</span><strong class="text-emerald-600">${v8n.summary.helmet_compliance_rate}%</strong></div>
-                <div class="flex justify-between"><span>Violations:</span><strong class="text-rose-600">${v8n.summary.danger_no_helmet}</strong></div>
-            `;
-
-            document.getElementById('badge-latency-v8s').textContent = `${v8s.inference_time_ms} ms`;
-            document.getElementById('img-v8s').src = v8s.image_base64;
-            document.getElementById('stats-v8s').innerHTML = `
-                <div class="flex justify-between"><span>Workers:</span><strong>${v8s.summary.total_workers}</strong></div>
-                <div class="flex justify-between"><span>Compliance:</span><strong class="text-emerald-600">${v8s.summary.helmet_compliance_rate}%</strong></div>
-                <div class="flex justify-between"><span>Violations:</span><strong class="text-rose-600">${v8s.summary.danger_no_helmet}</strong></div>
-            `;
-
-            document.getElementById('badge-latency-v5').textContent = `${v5.inference_time_ms} ms`;
-            document.getElementById('img-v5').src = v5.image_base64;
-            document.getElementById('stats-v5').innerHTML = `
-                <div class="flex justify-between"><span>Workers:</span><strong>${v5.summary.total_workers}</strong></div>
-                <div class="flex justify-between"><span>Compliance:</span><strong class="text-emerald-600">${v5.summary.helmet_compliance_rate}%</strong></div>
-                <div class="flex justify-between"><span>Violations:</span><strong class="text-rose-600">${v5.summary.danger_no_helmet}</strong></div>
-            `;
-
-            // Scroll smoothly to results
-            resultsContainer.scrollIntoView({ behavior: 'smooth' });
+                cards.append(card);
+            }
+            resultsContainer.classList.remove('hidden');
         }
     </script>
 </body>

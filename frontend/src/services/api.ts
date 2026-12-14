@@ -35,15 +35,18 @@ export const compareModels = async (
   file: File,
   confPpe: number = 0.25,
   confPerson: number = 0.35,
-  iouThreshold: number = 0.45
+  iouThreshold: number = 0.45,
+  imageSize: number = 800
 ): Promise<ComparisonResponse> => {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('conf_ppe', confPpe.toString());
   formData.append('conf_person', confPerson.toString());
   formData.append('iou_threshold', iouThreshold.toString());
+  formData.append('imgsz', imageSize.toString());
 
   const response = await apiClient.post<ComparisonResponse>('/api/compare', formData, {
+    timeout: 90000,
     headers: {
       'Content-Type': 'multipart/form-data',
     },
