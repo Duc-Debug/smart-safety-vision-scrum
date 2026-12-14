@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -21,6 +21,7 @@ class WorkerEvaluation(BaseModel):
     risk_level: str = Field(..., description="Mức độ rủi ro (SAFE, WARNING, HIGH RISK, UNCERTAIN)")
     rule_id: str = Field(..., description="Mã luật áp dụng (R01, R02, R03, R04, R05)")
     explanation: str = Field(..., description="Giải thích kết quả suy luận logic")
+    matched_helmet_bbox: Optional[List[float]] = None
 
 
 class SummaryMetrics(BaseModel):
@@ -52,6 +53,7 @@ class ModelBenchmarkResult(BaseModel):
     model_key: str = Field(..., description="Mã mô hình (yolov8n, yolov8s, yolov5)")
     model_title: str = Field(..., description="Tên hiển thị của mô hình")
     checkpoint: str
+    parameter_count: int
     inference_time_ms: float = Field(..., description="Thời gian suy luận (ms)")
     summary: SummaryMetrics
     evaluations: List[WorkerEvaluation]
@@ -65,8 +67,26 @@ class ComparisonSettings(BaseModel):
     iou_threshold: float
 
 
+NormalizedBox = Tuple[float, float, float, float]
+
+
+class RegionDetection(BaseModel):
+    bbox: NormalizedBox
+    confidence: float
+    matched_helmet_bbox: Optional[NormalizedBox] = None
+
+
+class ComparisonRegion(BaseModel):
+    class_name: Literal["person", "helmet"]
+    bbox: NormalizedBox
+    detections: Dict[str, RegionDetection]
+    helmet_match_differs: bool = False
+
+
 class ComparisonResponse(BaseModel):
     """Phản hồi so sánh đa mô hình (YOLOv8n vs YOLOv8s vs YOLOv5)."""
     results: Dict[str, ModelBenchmarkResult]
     errors: Dict[str, str]
     settings: ComparisonSettings
+    image_aspect_ratio: float
+    disagreements: List[ComparisonRegion]

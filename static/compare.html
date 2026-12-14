@@ -73,24 +73,20 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full flex flex-col gap-6">
 
         <!-- Top Banner & Control Section -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-microchip text-teal-600"></i>
-                        Compare PPE models
-                    </h2>
-                    <p class="text-xs text-slate-500 mt-0.5">
-                        Run YOLOv8n, YOLOv8s, and YOLOv5 on the same image and settings.
-                    </p>
-                </div>
-                <div class="flex items-center gap-2 text-xs font-mono bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-slate-600">
-                    <span class="w-2 h-2 rounded-full bg-teal-500"></span>
-                    <span>PPE confidence 0.25 · NMS IoU 0.45</span>
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-teal-900 px-5 py-6 text-white sm:px-7">
+                <div class="flex items-center gap-4">
+                    <span aria-hidden="true" class="shrink-0 rounded-xl bg-teal-400/15 p-3 text-teal-200">
+                        <i class="fa-solid fa-code-compare text-xl"></i>
+                    </span>
+                    <div>
+                        <h2 class="text-xl font-bold tracking-tight sm:text-2xl">Compare PPE models</h2>
+                        <p class="mt-1 text-sm text-slate-200">Three models, one image, shared settings.</p>
+                    </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 mt-4 items-center">
+            <div class="grid grid-cols-1 items-center gap-6 p-5 sm:p-7 md:grid-cols-12">
                 <!-- Drop Zone -->
                 <div class="md:col-span-8">
                     <div id="drop-zone" class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center cursor-pointer transition hover:border-teal-500 hover:bg-teal-50/40 flex flex-col items-center justify-center min-h-[140px]">
@@ -112,7 +108,7 @@
                     </div>
                 </div>
 
-                <div class="md:col-span-4 grid grid-cols-2 gap-3">
+                <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 md:col-span-4">
                     <label class="text-xs font-semibold text-slate-700">
                         Inference size
                         <select id="image-size" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm">
@@ -131,7 +127,8 @@
                             <option value="0.35" selected>0.35</option>
                         </select>
                     </label>
-                    <button id="compare-btn" disabled class="col-span-2 w-full py-4 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition flex flex-col items-center justify-center gap-1.5">
+                    <p class="text-xs text-slate-600 sm:col-span-2">PPE confidence 0.25 · NMS IoU 0.45</p>
+                    <button id="compare-btn" disabled class="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 p-3 text-sm font-bold text-white hover:bg-teal-800 disabled:bg-slate-400 sm:col-span-2">
                         <div class="flex items-center gap-2">
                             <span id="btn-spinner" class="hidden">
                                 <i class="fa-solid fa-circle-notch fa-spin text-base"></i>
@@ -140,30 +137,48 @@
                             <span id="btn-text" class="text-sm">Compare models</span>
                         </div>
                     </button>
-                    <p id="compare-error" role="alert" class="col-span-2 hidden text-sm text-rose-700"></p>
+                    <p id="compare-error" role="alert" class="hidden text-sm text-rose-700 sm:col-span-2"></p>
                 </div>
             </div>
         </div>
 
         <div id="benchmark-results-container" class="hidden flex flex-col gap-6">
-            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h3 class="text-sm font-bold text-slate-900">Results for this image</h3>
-                <p id="result-settings" class="mt-1 text-xs text-slate-500"></p>
-                <div class="mt-4 overflow-x-auto custom-scrollbar">
-                    <table class="w-full text-left text-xs">
+            <section aria-labelledby="visual-results">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="visual-results" class="flex items-center gap-2 font-bold text-slate-900">
+                        <i aria-hidden="true" class="fa-regular fa-image text-teal-700"></i> Results for this image
+                    </h3>
+                    <p id="result-settings" class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-700"></p>
+                </div>
+                <aside class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+                    <h4 class="text-sm font-bold text-slate-900">Where models disagree</h4>
+                    <p id="region-instructions" class="mt-1 text-xs text-slate-600"></p>
+                    <div id="disagreement-regions" class="mt-3 flex max-h-28 flex-wrap gap-2 overflow-y-auto p-1"
+                         role="group" aria-label="Disagreement regions"></div>
+                </aside>
+                <div id="model-cards" class="grid gap-4 md:grid-cols-3"></div>
+            </section>
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div class="border-b border-slate-200 p-5">
+                    <h3 class="flex items-center gap-2 text-sm font-bold text-slate-900">
+                        <i aria-hidden="true" class="fa-solid fa-chart-simple text-teal-700"></i> Comparison details
+                    </h3>
+                    <p class="mt-1 text-xs text-slate-600">Use labeled test images to measure precision and recall. Repeat runs to compare typical latency.</p>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full min-w-[480px] text-left text-xs">
                         <thead class="bg-slate-50 text-slate-700">
                             <tr>
-                                <th scope="col" class="p-3">Metric</th>
-                                <th scope="col" class="p-3">YOLOv8n</th>
-                                <th scope="col" class="p-3">YOLOv8s</th>
-                                <th scope="col" class="p-3">YOLOv5</th>
+                                <th scope="col" class="px-5 py-3">Metric</th>
+                                <th scope="col" class="bg-blue-50 px-4 py-3 text-blue-800">YOLOv8n</th>
+                                <th scope="col" class="bg-teal-50 px-4 py-3 text-teal-800">YOLOv8s</th>
+                                <th scope="col" class="bg-violet-50 px-4 py-3 text-violet-800">YOLOv5</th>
                             </tr>
                         </thead>
                         <tbody id="matrix-table-body" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
             </section>
-            <div id="model-cards" class="grid gap-5 lg:grid-cols-3"></div>
         </div>
 
     </main>
@@ -186,10 +201,16 @@
         const resultsContainer = document.getElementById('benchmark-results-container');
         const tableBody = document.getElementById('matrix-table-body');
         const cards = document.getElementById('model-cards');
+        const regionButtons = document.getElementById('disagreement-regions');
+        const regionInstructions = document.getElementById('region-instructions');
 
-        const models = [['yolov8n', 'YOLOv8n'], ['yolov8s', 'YOLOv8s'], ['yolov5', 'YOLOv5']];
+        const models = [
+            ['yolov8n', 'YOLOv8n', 'Nano', 'bg-blue-50 text-blue-800'],
+            ['yolov8s', 'YOLOv8s', 'Small', 'bg-teal-50 text-teal-800'],
+            ['yolov5', 'YOLOv5', 'Baseline', 'bg-violet-50 text-violet-800'],
+        ];
         const metrics = [
-            ['Inference time', (result) => result.inference_time_ms + ' ms'],
+            ['Prediction time (one run)', (result) => result.inference_time_ms + ' ms'],
             ['Person detections', ({ summary }) => summary.detected_people],
             ['Helmet detections', ({ summary }) => summary.detected_helmets],
             ['Workers inferred from vests', ({ summary }) => summary.inferred_workers],
@@ -292,41 +313,127 @@
             return element;
         }
 
-        function renderResults({ results, errors, settings }) {
+        function renderResults({ results, errors, settings, disagreements, image_aspect_ratio }) {
             document.getElementById('result-settings').textContent =
                 settings.imgsz + ' px · Person ' + settings.conf_person.toFixed(2)
                 + ' · PPE ' + settings.conf_ppe.toFixed(2) + ' · NMS IoU ' + settings.iou_threshold.toFixed(2);
             tableBody.replaceChildren();
             for (const [label, value] of metrics) {
                 const row = document.createElement('tr');
-                const heading = textElement('th', label, 'p-3 font-medium text-slate-700');
+                row.className = 'even:bg-slate-50/60';
+                const heading = textElement('th', label, 'px-5 py-3 font-medium text-slate-700');
                 heading.scope = 'row';
                 row.append(heading);
                 for (const [key] of models) {
-                    row.append(textElement('td', results[key] ? value(results[key]) : '—', 'p-3 tabular-nums'));
+                    row.append(textElement('td', results[key] ? value(results[key]) : '—', 'px-4 py-3 tabular-nums'));
                 }
                 tableBody.append(row);
             }
 
             cards.replaceChildren();
-            for (const [key, label] of models) {
-                const card = document.createElement('section');
-                card.className = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm';
-                card.append(textElement('h3', label, 'text-sm font-bold text-slate-900'));
+            for (const [key, label, variant, tone] of models) {
+                const card = document.createElement('article');
+                card.dataset.model = key;
+                card.className = 'min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
+                const header = document.createElement('header');
+                header.className = tone + ' flex items-center justify-between gap-2 px-4 py-3';
+                header.append(textElement('h4', label, 'text-sm font-bold'), textElement('span', variant, 'text-xs font-medium'));
+                card.append(header);
                 const result = results[key];
                 if (result) {
-                    card.append(textElement('p', result.checkpoint, 'mt-1 break-all font-mono text-xs text-slate-600'));
+                    const frame = document.createElement('div');
+                    frame.className = 'relative bg-slate-950';
+                    frame.dataset.regionFrame = '';
                     const image = document.createElement('img');
                     image.src = result.image_base64;
                     image.alt = label + ' detections and worker assessments';
-                    image.className = 'mt-3 max-h-80 w-full rounded-lg border border-slate-200 object-contain';
-                    card.append(image);
+                    image.className = 'aspect-[4/3] w-full object-contain';
+                    frame.append(image);
+                    const regionStatus = textElement('p', '', 'hidden');
+                    regionStatus.dataset.regionStatus = '';
+                    const stats = document.createElement('div');
+                    stats.className = 'flex flex-wrap gap-x-4 gap-y-2 px-4 pt-3 text-xs font-semibold text-slate-700';
+                    stats.append(textElement('span', result.summary.detected_people + ' people', ''),
+                                 textElement('span', result.summary.detected_helmets + ' helmets', ''));
+                    const checkpoint = textElement('p', (result.parameter_count / 1_000_000).toFixed(2) + 'M parameters',
+                                                   'break-all px-4 pb-4 pt-2 text-xs text-slate-600');
+                    checkpoint.append(textElement('span', result.checkpoint, 'mt-1 block font-mono'));
+                    card.append(frame, regionStatus, stats, checkpoint);
                 } else {
-                    card.append(textElement('p', errors[key] || 'Result unavailable.', 'mt-2 text-sm text-rose-700'));
+                    card.append(textElement('p', errors[key] || 'Result unavailable.', 'p-4 text-sm text-rose-700'));
                 }
                 cards.append(card);
             }
+            renderRegions(disagreements || [], Object.keys(results).length, image_aspect_ratio);
             resultsContainer.classList.remove('hidden');
+        }
+
+        function appendRegionBox(frame, bbox, imageRatio, color) {
+            const frameRatio = 4 / 3;
+            const width = Math.min(1, imageRatio / frameRatio);
+            const height = Math.min(1, frameRatio / imageRatio);
+            const [x1, y1, x2, y2] = bbox;
+            const overlay = document.createElement('span');
+            overlay.dataset.regionOverlay = '';
+            overlay.setAttribute('aria-hidden', 'true');
+            overlay.className = 'pointer-events-none absolute border-2 shadow-[0_0_0_1px_#0f172a] ' + color;
+            Object.assign(overlay.style, {
+                left: ((1 - width) / 2 + x1 * width) * 100 + '%',
+                top: ((1 - height) / 2 + y1 * height) * 100 + '%',
+                width: (x2 - x1) * width * 100 + '%',
+                height: (y2 - y1) * height * 100 + '%',
+            });
+            frame.append(overlay);
+        }
+
+        function highlightRegion(region, imageRatio) {
+            for (const card of cards.children) {
+                const frame = card.querySelector('[data-region-frame]');
+                if (!frame) continue;
+                const status = card.querySelector('[data-region-status]');
+                frame.querySelectorAll('[data-region-overlay]').forEach((box) => box.remove());
+                status.className = 'hidden';
+                if (!region) continue;
+
+                const detection = region.detections[card.dataset.model];
+                appendRegionBox(frame, detection?.bbox || region.bbox, imageRatio,
+                    detection ? 'border-teal-300' : 'border-dashed border-amber-300');
+                if (region.helmet_match_differs && detection?.matched_helmet_bbox) {
+                    appendRegionBox(frame, detection.matched_helmet_bbox, imageRatio, 'border-sky-400');
+                }
+                status.className = 'px-4 py-2 text-xs font-medium ' +
+                    (detection ? 'bg-teal-50 text-teal-900' : 'bg-amber-50 text-amber-900');
+                status.textContent = detection ? 'Matching detection' : 'No matching detection';
+                if (region.helmet_match_differs && detection) {
+                    status.textContent += detection.matched_helmet_bbox ? ' · Helmet linked' : ' · No helmet linked';
+                }
+            }
+        }
+
+        function renderRegions(regions, resultCount, imageRatio) {
+            regionButtons.replaceChildren();
+            regionButtons.classList.toggle('hidden', regions.length === 0);
+            if (!regions.length) {
+                regionInstructions.textContent = resultCount < 2
+                    ? 'At least two model results are needed.'
+                    : 'No person or helmet disagreements found.';
+                return;
+            }
+            regionInstructions.textContent = 'Select a region to see matching boxes in teal, missing matches in dashed amber, and linked helmets in blue.';
+            regions.forEach((region, index) => {
+                const label = (region.class_name === 'person' ? 'Person ' : 'Helmet ') + (index + 1) +
+                    (region.helmet_match_differs ? ' · Helmet link differs' : ' · Detection differs');
+                const button = textElement('button', label, 'rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 aria-pressed:border-teal-700 aria-pressed:bg-teal-50 aria-pressed:text-teal-900');
+                button.type = 'button';
+                button.setAttribute('aria-pressed', 'false');
+                button.addEventListener('click', () => {
+                    const wasSelected = button.getAttribute('aria-pressed') === 'true';
+                    for (const other of regionButtons.children) other.setAttribute('aria-pressed', 'false');
+                    button.setAttribute('aria-pressed', String(!wasSelected));
+                    highlightRegion(wasSelected ? null : region, imageRatio);
+                });
+                regionButtons.append(button);
+            });
         }
     </script>
 </body>

@@ -345,7 +345,8 @@ class SafetyRuleEngine:
                 status=status,
                 risk_level=risk_level,
                 rule_id=rule_id,
-                explanation=explanation
+                explanation=explanation,
+                matched_helmet_bbox=cand["associated_helmet"].bbox if has_helmet else None,
             ))
 
         # -------------------------------------------------------------

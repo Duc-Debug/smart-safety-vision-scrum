@@ -3,7 +3,7 @@ import io
 import time
 import base64
 import logging
-from typing import List, Dict, Any, Tuple, Literal, Optional
+from typing import List, Dict, Any, Tuple, Literal, Optional, Union
 from contextlib import asynccontextmanager
 
 import cv2
@@ -24,7 +24,10 @@ from engine.schemas import (
     ComparisonSettings,
 )
 from engine.rule_engine import SafetyRuleEngine, CLASS_NAMES
+from engine.comparison import box_iou, find_disagreements
 from engine.yolov5_wrapper import YOLOv5Wrapper
+
+PPEModel = Union[YOLO, YOLOv5Wrapper]
 
 # Cấu hình logging
 logging.basicConfig(
@@ -72,12 +75,12 @@ AVAILABLE_MODELS = {
 }
 
 # Cache mô hình đã nạp vào bộ nhớ RAM
-LOADED_MODELS: Dict[str, YOLO] = {}
-MODEL_CHECKPOINTS: Dict[str, str] = {}
+LOADED_MODELS: Dict[str, PPEModel] = {}
+MODEL_CHECKPOINTS: Dict[str, Tuple[str, int]] = {}
 rule_engine = SafetyRuleEngine()
 
 
-def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> Tuple[YOLO, str]:
+def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> Tuple[PPEModel, str]:
     """Lấy mô hình YOLO từ cache RAM hoặc nạp mới từ các thư mục weights tương ứng."""
     key = model_key.lower().strip()
     if key not in AVAILABLE_MODELS:
@@ -85,7 +88,7 @@ def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> 
 
     cached_model = LOADED_MODELS.get(key)
     if cached_model is not None:
-        if not require_ppe or (key in MODEL_CHECKPOINTS and has_ppe_classes(cached_model)):
+        if not require_ppe or (key in MODEL_CHECKPOINTS and is_comparison_checkpoint(key, cached_model)):
             return cached_model, key
 
     cfg = AVAILABLE_MODELS[key]
@@ -104,11 +107,14 @@ def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> 
                         m = YOLOv5Wrapper(candidate_path)
                 else:
                     m = YOLO(candidate_path)
-                if require_ppe and not has_ppe_classes(m):
-                    logger.warning("Skipping non-PPE checkpoint for '%s': %s", key, candidate_path)
+                if require_ppe and not is_comparison_checkpoint(key, m):
+                    logger.warning("Skipping incompatible PPE checkpoint for '%s': %s", key, candidate_path)
                     continue
                 LOADED_MODELS[key] = m
-                MODEL_CHECKPOINTS[key] = relative_path.replace(os.sep, "/")
+                MODEL_CHECKPOINTS[key] = (
+                    relative_path.replace(os.sep, "/"),
+                    sum(parameter.numel() for parameter in m.model.parameters())
+                )
                 logger.info(f"Loaded '{key}' successfully from {candidate_path}")
                 return m, key
             except Exception as e:
@@ -124,8 +130,18 @@ def get_yolo_model(model_key: str = "yolov8s", *, require_ppe: bool = False) -> 
     return m, key
 
 
-def has_ppe_classes(model: YOLO) -> bool:
-    return {name.lower() for name in model.names.values()} == set(CLASS_NAMES.values())
+def is_comparison_checkpoint(key: str, model: PPEModel) -> bool:
+    if {name.lower() for name in model.names.values()} != set(CLASS_NAMES.values()):
+        return False
+    if key == "yolov5":
+        return isinstance(model, YOLOv5Wrapper)
+    # YOLOv8 checkpoints store the variant as a scale or explicit width/depth multipliers.
+    architecture = getattr(model.model, "yaml", {})
+    expected_scale, expected_width = ("n", 0.25) if key == "yolov8n" else ("s", 0.5)
+    scale = architecture.get("scale")
+    if scale:
+        return scale == expected_scale
+    return architecture.get("depth_multiple") == 0.33 and architecture.get("width_multiple") == expected_width
 
 
 @asynccontextmanager
@@ -200,29 +216,9 @@ def filter_duplicate_boxes(boxes: List[DetectedObject], iou_thresh: float = 0.45
     persons.sort(key=lambda x: x.conf, reverse=True)
     kept_persons: List[DetectedObject] = []
 
-    for p in persons:
-        is_duplicate = False
-        for kp in kept_persons:
-            ix1 = max(p.bbox[0], kp.bbox[0])
-            iy1 = max(p.bbox[1], kp.bbox[1])
-            ix2 = min(p.bbox[2], kp.bbox[2])
-            iy2 = min(p.bbox[3], kp.bbox[3])
-
-            inter_w = max(0.0, ix2 - ix1)
-            inter_h = max(0.0, iy2 - iy1)
-            inter_area = inter_w * inter_h
-
-            area1 = max(0.0, (p.bbox[2] - p.bbox[0]) * (p.bbox[3] - p.bbox[1]))
-            area2 = max(0.0, (kp.bbox[2] - kp.bbox[0]) * (kp.bbox[3] - kp.bbox[1]))
-            union_area = area1 + area2 - inter_area
-
-            iou = (inter_area / union_area) if union_area > 0 else 0.0
-            if iou > iou_thresh:
-                is_duplicate = True
-                break
-
-        if not is_duplicate:
-            kept_persons.append(p)
+    for person in persons:
+        if not any(box_iou(person.bbox, kept.bbox) > iou_thresh for kept in kept_persons):
+            kept_persons.append(person)
 
     return kept_persons + others
 
@@ -313,12 +309,12 @@ def draw_visualizations(
 
 def run_pipeline(
     image: np.ndarray,
-    yolo_model: YOLO,
+    yolo_model: PPEModel,
     conf_ppe: float,
     conf_person: float,
     iou_thresh: float,
     imgsz: Optional[int] = None,
-) -> Tuple[SummaryMetrics, List[WorkerEvaluation], str, float]:
+) -> Tuple[SummaryMetrics, List[WorkerEvaluation], str, float, List[DetectedObject]]:
     """Chạy toàn bộ pipeline từ YOLO inference -> Rule Engine -> Visualization."""
     img_h, img_w = image.shape[:2]
     min_conf = min(conf_ppe, conf_person)
@@ -372,7 +368,7 @@ def run_pipeline(
         raise HTTPException(status_code=500, detail="Cannot encode resulting image to JPEG.")
 
     b64_string = f"data:image/jpeg;base64,{base64.b64encode(buffer).decode('utf-8')}"
-    return summary, evaluations, b64_string, inference_time_ms
+    return summary, evaluations, b64_string, inference_time_ms, detections
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse, summary="Analyze image and perform safety rule reasoning")
@@ -403,7 +399,7 @@ async def analyze_image(
         raise HTTPException(status_code=400, detail=f"Cannot process uploaded image: {str(e)}")
 
     selected_model, active_key = get_yolo_model(model_type)
-    summary, evaluations, b64_string, latency_ms = run_pipeline(
+    summary, evaluations, b64_string, latency_ms, _ = run_pipeline(
         image, selected_model, conf_ppe, conf_person, iou_threshold
     )
 
@@ -444,6 +440,7 @@ async def compare_models(
 
     image_size = int(imgsz)
     benchmark_results: Dict[str, ModelBenchmarkResult] = {}
+    model_outputs: Dict[str, Tuple[List[DetectedObject], List[WorkerEvaluation]]] = {}
     errors: Dict[str, str] = {}
     target_models = ["yolov8n", "yolov8s", "yolov5"]
 
@@ -456,25 +453,31 @@ async def compare_models(
             continue
 
         try:
-            summary, evaluations, b64_str, latency = run_pipeline(
+            summary, evaluations, b64_str, latency, detections = run_pipeline(
                 image, m_obj, conf_ppe, conf_person, iou_threshold, imgsz=image_size
             )
+            checkpoint, parameter_count = MODEL_CHECKPOINTS[m_key]
             benchmark_results[m_key] = ModelBenchmarkResult(
                 model_key=m_key,
                 model_title=AVAILABLE_MODELS[m_key]["title"],
-                checkpoint=MODEL_CHECKPOINTS[m_key],
+                checkpoint=checkpoint,
+                parameter_count=parameter_count,
                 inference_time_ms=latency,
                 summary=summary,
                 evaluations=evaluations,
                 image_base64=b64_str
             )
+            model_outputs[m_key] = detections, evaluations
         except Exception:
             logger.exception("Error benchmarking model %s", m_key)
             errors[m_key] = "Inference failed for this checkpoint."
 
+    height, width = image.shape[:2]
     return ComparisonResponse(
         results=benchmark_results,
         errors=errors,
+        image_aspect_ratio=width / height,
+        disagreements=find_disagreements(model_outputs, width, height),
         settings=ComparisonSettings(
             imgsz=image_size, conf_ppe=conf_ppe, conf_person=conf_person, iou_threshold=iou_threshold
         )

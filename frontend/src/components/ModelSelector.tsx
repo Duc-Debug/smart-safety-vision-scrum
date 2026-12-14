@@ -46,7 +46,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
           />
           <div className="px-2 py-1.5 rounded-lg border border-slate-200 text-center peer-checked:border-blue-600 peer-checked:bg-blue-50/70 peer-checked:text-blue-700 transition hover:bg-slate-100">
             <span className="block text-xs font-bold">YOLOv8s</span>
-            <span className="block text-[9px] text-emerald-600 font-semibold">Fine-Tuned ⭐</span>
           </div>
         </label>
 
@@ -76,7 +75,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
           />
           <div className="px-2 py-1.5 rounded-lg border border-slate-200 text-center peer-checked:border-blue-600 peer-checked:bg-blue-50/70 peer-checked:text-blue-700 transition hover:bg-slate-100">
             <span className="block text-xs font-bold">YOLOv5</span>
-            <span className="block text-[9px] text-slate-500 font-medium">Baseline</span>
           </div>
         </label>
       </div>

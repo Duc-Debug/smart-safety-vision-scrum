@@ -43,15 +43,33 @@ export interface ModelBenchmarkResult {
   model_key: string;
   model_title: string;
   checkpoint: string;
+  parameter_count: number;
   inference_time_ms: number;
   summary: SummaryMetrics;
   evaluations: WorkerEvaluation[];
   image_base64: string;
 }
 
+export type NormalizedBox = [number, number, number, number];
+
+export interface RegionDetection {
+  bbox: NormalizedBox;
+  confidence: number;
+  matched_helmet_bbox: NormalizedBox | null;
+}
+
+export interface ComparisonRegion {
+  class_name: 'person' | 'helmet';
+  bbox: NormalizedBox;
+  detections: Partial<Record<ModelType, RegionDetection>>;
+  helmet_match_differs: boolean;
+}
+
 export interface ComparisonResponse {
   results: Partial<Record<ModelType, ModelBenchmarkResult>>;
   errors: Partial<Record<ModelType, string>>;
+  image_aspect_ratio: number;
+  disagreements: ComparisonRegion[];
   settings: {
     imgsz: number;
     conf_ppe: number;
