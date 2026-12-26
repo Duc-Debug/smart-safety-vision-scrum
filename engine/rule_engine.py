@@ -25,6 +25,12 @@ class SafetyRuleEngine:
     INFERRED_HELMET_HEAD_THRESHOLD: float = 0.30
     CLIPPED_BORDER_PIXELS: float = 5.0
     PERSON_BOTTOM_MARGIN_PIXELS: float = 15.0
+    RATIO_EPSILON: float = 1e-9
+
+    @staticmethod
+    def has_positive_area(box: List[float]) -> bool:
+        """Kiểm tra bounding box có diện tích dương hợp lệ hay không."""
+        return (box[2] - box[0]) > 1e-6 and (box[3] - box[1]) > 1e-6
 
     @staticmethod
     def get_box_center(box: List[float]) -> Tuple[float, float]:
@@ -62,6 +68,34 @@ class SafetyRuleEngine:
 
     # Giữ alias cho calculate_intersection_coverage để tương thích
     calculate_intersection_coverage = compute_intersection_ratio
+
+    @classmethod
+    def match_helmet_to_head(
+        cls,
+        helmet_bbox: List[float],
+        head_bbox: List[float],
+        ratio_threshold: Optional[float] = None,
+    ) -> Tuple[bool, float, float]:
+        """Đánh giá một khung mũ có đủ điều kiện ghép với vùng đầu hay không.
+
+        Điều kiện ghép kép:
+        1. Cả helmet_bbox và head_bbox đều có diện tích dương hợp lệ.
+        2. Tâm helmet nằm trong head_bbox (Point-in-Box) HOẶC
+           intersection_area / helmet_area + RATIO_EPSILON >= ratio_threshold.
+
+        Trả về: (is_matched, center_distance, intersection_ratio).
+        """
+        threshold = cls.HELMET_HEAD_RATIO_THRESHOLD if ratio_threshold is None else ratio_threshold
+        if not cls.has_positive_area(helmet_bbox) or not cls.has_positive_area(head_bbox):
+            return False, float("inf"), 0.0
+
+        hx, hy = cls.get_box_center(helmet_bbox)
+        head_cx, head_cy = cls.get_box_center(head_bbox)
+        is_center_in_head = cls.is_point_inside_box(hx, hy, head_bbox)
+        inter_ratio = cls.compute_intersection_ratio(helmet_bbox, head_bbox)
+        is_matched = is_center_in_head or (inter_ratio + cls.RATIO_EPSILON >= threshold)
+        dist = math.hypot(hx - head_cx, hy - head_cy)
+        return is_matched, dist, inter_ratio
 
     @classmethod
     def estimate_head_and_torso(cls, bbox: List[float], img_h: Optional[float] = None) -> Tuple[List[float], List[float]]:
@@ -161,36 +195,38 @@ class SafetyRuleEngine:
         # đều được gán cho người đó và thêm vào used_vests (tránh áo phanh ngực sinh 2 box)
         for c_idx, cand in enumerate(worker_candidates):
             for v_idx, vest in enumerate(vests):
+                if not self.has_positive_area(vest.bbox):
+                    continue
                 vx, vy = self.get_box_center(vest.bbox)
                 is_center_in_person = self.is_point_inside_box(vx, vy, cand["person_bbox"])
                 inter_ratio = self.compute_intersection_ratio(vest.bbox, cand["torso_bbox"])
 
-                if is_center_in_person or inter_ratio >= self.VEST_TORSO_RATIO_THRESHOLD:
+                if is_center_in_person or (inter_ratio + self.RATIO_EPSILON >= self.VEST_TORSO_RATIO_THRESHOLD):
                     cand["has_vest"] = True
                     if cand["associated_vest"] is None:
                         cand["associated_vest"] = vest
                     used_vests.add(v_idx)
 
-        # 1.2. Liên kết Helmet với Person (Point-in-Box + Intersection + Chọn gần tâm nhất)
+        # 1.2. Liên kết Helmet với Person (Point-in-Box + Intersection + Ghép 1-1 gần tâm nhất)
         # Một helmet khớp nếu tâm (hx, hy) nằm trong head_bbox HOẶC ratio >= 0.30
-        helmet_match_candidates: List[Tuple[float, int, int]] = []  # (distance, cand_idx, helmet_idx)
+        helmet_match_candidates: List[Tuple[float, float, float, int, int]] = []
         for c_idx, cand in enumerate(worker_candidates):
-            head_cx, head_cy = self.get_box_center(cand["head_bbox"])
             for h_idx, helmet in enumerate(helmets):
-                hx, hy = self.get_box_center(helmet.bbox)
-                is_center_in_head = self.is_point_inside_box(hx, hy, cand["head_bbox"])
-                inter_ratio = self.compute_intersection_ratio(helmet.bbox, cand["head_bbox"])
+                is_matched, dist, inter_ratio = self.match_helmet_to_head(
+                    helmet.bbox,
+                    cand["head_bbox"],
+                    self.HELMET_HEAD_RATIO_THRESHOLD,
+                )
+                if is_matched:
+                    helmet_match_candidates.append(
+                        (round(dist, 6), -round(inter_ratio, 6), -float(helmet.conf), c_idx, h_idx)
+                    )
 
-                if is_center_in_head or inter_ratio >= self.HELMET_HEAD_RATIO_THRESHOLD:
-                    # Khoảng cách từ tâm helmet đến tâm vùng đầu
-                    dist = math.hypot(hx - head_cx, hy - head_cy)
-                    helmet_match_candidates.append((dist, c_idx, h_idx))
-
-        # Sắp xếp tăng dần theo khoảng cách để ưu tiên helmet gần tâm đầu nhất
-        helmet_match_candidates.sort(key=lambda x: x[0])
+        # Sắp xếp toàn cục: gần tâm đầu nhất -> tỉ lệ giao lớn nhất -> conf cao nhất -> chỉ số ổn định
+        helmet_match_candidates.sort()
         assigned_candidates_helmet: Set[int] = set()
 
-        for dist, c_idx, h_idx in helmet_match_candidates:
+        for _, _, _, c_idx, h_idx in helmet_match_candidates:
             if c_idx not in assigned_candidates_helmet and h_idx not in used_helmets:
                 worker_candidates[c_idx]["associated_helmet"] = helmets[h_idx]
                 assigned_candidates_helmet.add(c_idx)
@@ -202,8 +238,12 @@ class SafetyRuleEngine:
         # Trước khi tạo InferredPersonFromVest từ vest chưa dùng, kiểm tra xem tâm vest
         # có nằm trong (hoặc sát mép dưới 15px) bất kỳ person_bbox nào đã tồn tại không.
         # Nếu có -> BỎ QUA HOÀN TOÀN (coi như vest thuộc về người đã có nhưng bị lệch).
+        inferred_candidates: List[Dict] = []
         for v_idx, vest in enumerate(vests):
             if v_idx in used_vests:
+                continue
+            if not self.has_positive_area(vest.bbox):
+                used_vests.add(v_idx)
                 continue
 
             vx, vy = self.get_box_center(vest.bbox)
@@ -222,44 +262,46 @@ class SafetyRuleEngine:
 
             # Chỉ tạo InferredPersonFromVest khi chiếc vest thực sự nằm ở không gian độc lập
             inferred_p_box, inferred_h_box = self.infer_person_from_vest(vest.bbox, img_w, img_h)
-            head_cx, head_cy = self.get_box_center(inferred_h_box)
-
-            # Tìm helmet chưa dùng gần tâm vùng đầu nội suy nhất
-            best_helmet = None
-            best_dist = float('inf')
-            best_h_idx = -1
-
-            for h_idx, helmet in enumerate(helmets):
-                if h_idx in used_helmets:
-                    continue
-                hx, hy = self.get_box_center(helmet.bbox)
-                is_center_in_head = self.is_point_inside_box(hx, hy, inferred_h_box)
-                inter_ratio = self.compute_intersection_ratio(helmet.bbox, inferred_h_box)
-
-                if is_center_in_head or inter_ratio >= self.INFERRED_HELMET_HEAD_THRESHOLD:
-                    dist = math.hypot(hx - head_cx, hy - head_cy)
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_helmet = helmet
-                        best_h_idx = h_idx
-
-            if best_helmet is not None and best_h_idx >= 0:
-                used_helmets.add(best_h_idx)
-
             used_vests.add(v_idx)
 
-            worker_id = f"Worker_{len(worker_candidates) + 1:02d}"
-            worker_candidates.append({
+            worker_id = f"Worker_{len(worker_candidates) + len(inferred_candidates) + 1:02d}"
+            inferred_candidates.append({
                 "worker_id": worker_id,
                 "is_inferred": True,
                 "person_bbox": inferred_p_box,
                 "head_bbox": inferred_h_box,
                 "torso_bbox": vest.bbox,
-                "associated_helmet": best_helmet,
+                "associated_helmet": None,
                 "associated_vest": vest,
                 "has_vest": True,
                 "source_obj_id": vest.obj_id
             })
+
+        # Ghép toàn cục 1-1 cho các InferredPersonFromVest với các helmet chưa dùng
+        inferred_helmet_candidates: List[Tuple[float, float, float, int, int]] = []
+        for inf_idx, inf_cand in enumerate(inferred_candidates):
+            for h_idx, helmet in enumerate(helmets):
+                if h_idx in used_helmets:
+                    continue
+                is_matched, dist, inter_ratio = self.match_helmet_to_head(
+                    helmet.bbox,
+                    inf_cand["head_bbox"],
+                    self.INFERRED_HELMET_HEAD_THRESHOLD,
+                )
+                if is_matched:
+                    inferred_helmet_candidates.append(
+                        (round(dist, 6), -round(inter_ratio, 6), -float(helmet.conf), inf_idx, h_idx)
+                    )
+
+        inferred_helmet_candidates.sort()
+        assigned_inferred_helmet: Set[int] = set()
+        for _, _, _, inf_idx, h_idx in inferred_helmet_candidates:
+            if inf_idx not in assigned_inferred_helmet and h_idx not in used_helmets:
+                inferred_candidates[inf_idx]["associated_helmet"] = helmets[h_idx]
+                assigned_inferred_helmet.add(inf_idx)
+                used_helmets.add(h_idx)
+
+        worker_candidates.extend(inferred_candidates)
 
         # -------------------------------------------------------------
         # BƯỚC 3: ÁP DỤNG FACT BASE & RULE BASE CHO TỪNG WORKER
@@ -346,7 +388,7 @@ class SafetyRuleEngine:
                 risk_level=risk_level,
                 rule_id=rule_id,
                 explanation=explanation,
-                matched_helmet_bbox=cand["associated_helmet"].bbox if has_helmet else None,
+                matched_helmet_bbox=[round(coord, 2) for coord in cand["associated_helmet"].bbox] if has_helmet else None,
             ))
 
         # -------------------------------------------------------------
